@@ -1,0 +1,36 @@
+// Motifs a noyau : z=(zh,zl), noyau S={zh=0} de dimension s. Dans S : pi permutation de S, h libre. Hors de S : pi(z)=z^e (e dans S), h(z)=lo.z+c0.
+// Groupe : zl -> zl + s(zh) et GL sur zh  => on ne somme que sur les occupations des classes a AGL pres, avec 1+r sommets poses a zl=0.
+// mk eval s mh T threads pi h e lo c0        mk sa s mh Tobj threads secondes graine T0 recuit [pi h e lo c0]
+using System; using System.IO; using System.Threading; using System.Globalization; using System.Collections.Generic; using System.Numerics;
+public class Pat { public int T; public int[] coset,fix; public double w; public long iw; public int[] lead; } // sommets ordonnes ; fix=1 si zl=0
+public class Ev { public double[] r,t; public int col; int[] cl; double[] wA,wB; int KT; // poids arete = wA + wB*[contrainte]
+  public double[] g; // gradient : g[2c]=d/dr, g[2c+1]=d/dt
+  int[] ec=new int[64]; int[] eo=new int[64]; int ne; bool gradOn; public int s,mh,m,K; public int[] pi,h; public int e,lo,c0; ulong[] row=new ulong[64]; int[] rb=new int[64]; int[] st=new int[128]; int sp; int[] zf=new int[10],zl=new int[10]; int[] P,H; Pat pt; public double acc; static double[] P2; public long leaves;
+  public Ev(int s,int mh){this.s=s;this.mh=mh;m=s+mh;K=1<<s; if(P2==null){var q=new double[64];for(int i=0;i<64;i++)q[i]=Math.Pow(2,-i);P2=q;} P=new int[1<<m];H=new int[1<<m];}
+  static int Par(int x){return BitOperations.PopCount((uint)x)&1;}
+  public void Set(int[] pi,int[] h,int e,int lo,int c0){ for(int z=0;z<1<<m;z++){ if(z<K){P[z]=pi[z];H[z]=h[z];} else {P[z]=z^e;H[z]=Par(lo&z)^c0;} } }
+  // table exacte : tab[rang][i][j] entiers ; classe D adoucie (f=0 -> rouge avec proba r). Rouge : r^j. Bleu : (1-r)^i r^j [f=1]
+  public bool[] inD; public long[] tab=new long[64*40*40]; long W0; public void SetD(bool[] d,int col){ inD=new bool[1<<m]; for(int z=0;z<K;z++) inD[z]=d[z]; this.col=col; }
+  int ci,cj;
+  void Go(int k,int i,long mu,int run){ int s0=sp,i0=ci,j0=cj; for(;i<k;i++){ int d=zf[k]^zf[i]; if(inD[d]){ if(col==1){ ci++; Go(k,i+1,mu,run); ci--; } cj++; }
+      ulong p=(ulong)P[d]; ulong v=p<<(m*(k-1)); if(i>0) v^=p<<(m*(i-1)); int q=H[d]^col; bool ok=false; while(v!=0){ int hb=63-BitOperations.LeadingZeroCount(v); ulong w=row[hb]; if(w==0){row[hb]=v;rb[hb]=q;st[sp++]=hb;ok=true;break;} v^=w;q^=rb[hb]; } if(!ok&&q!=0) goto end; }
+    if(k+1==pt.T){ tab[(sp*40+ci)*40+cj]=checked(tab[(sp*40+ci)*40+cj]+mu*W0); } else Rec(k+1,0,mu,run);
+    end: while(sp>s0) row[st[--sp]]=0; ci=i0;cj=j0; }
+  void Rec(int k,int al,long mu,int run){ if(pt.fix[k]==1){ zf[k]=pt.coset[k]<<s; zl[k]=0; Go(k,0,mu,1); return; }
+    bool cont=k>0&&pt.fix[k-1]==0&&pt.coset[k-1]==pt.coset[k]; int l0=cont?zl[k-1]:0; int pos=pt.lead[k]; for(int x=l0;x<K;x++){ if(k==ff&&fz>=0&&x!=fz) continue; int r2=cont&&x==l0?run+1:1; zl[k]=x; zf[k]=pt.coset[k]<<s|x; Go(k,0,checked(mu*pos)/r2,r2); } }
+  int first; public void Run(Pat p,int first){ pt=p; W0=p.iw; ci=cj=0; sp=0; zf[0]=p.coset[0]<<s; zl[0]=0; int k=1; while(k<p.T&&p.fix[k]==1) k++; ff=k; this.first=first; if(k==p.T||first<0){ if(first>0) return; Rec0(1); return; } Rec0(1); }
+  int ff; void Rec0(int k){ // sommets fixes puis premier libre=first ; on relance Rec en filtrant
+    fz=first; RecZ(k); } int fz; void RecZ(int k){ Rec(k,0,1,1); }
+  public static List<Pat> Pats(int s,int mh,int T){ int C=1<<mh; var L=new List<Pat>(); // groupe AGL(mh,2)
+    var gl=new List<int[]>(); var mat=new int[mh]; Action<int> rec=null; rec=i=>{ if(i==mh){ var p=new int[C]; var seen=new bool[C]; for(int x=0;x<C;x++){ int y=0; for(int b=0;b<mh;b++) if((x>>b&1)!=0) y^=mat[b]; if(seen[y]) return; seen[y]=true; p[x]=y; } gl.Add(p); return; } for(int v=1;v<C;v++){ mat[i]=v; rec(i+1); } }; rec(0);
+    var seenK=new HashSet<string>(); var n=new int[C]; Action<int,int> occ=null; double K=1<<s; occ=(c,left)=>{ if(c==C-1){ n[c]=left; string key=string.Join(",",n); if(seenK.Contains(key)) return; int orb=0; var t=new int[C]; foreach(var g in gl) for(int a=0;a<C;a++){ for(int x=0;x<C;x++) t[g[x]^a]=n[x]; if(seenK.Add(string.Join(",",t))) orb++; }
+        double w=orb; for(int i=1;i<=T;i++) w*=i; foreach(int v in n) for(int i=1;i<=v;i++) w/=i; w/=Math.Pow(C,T); // poids de l'orbite
+        var cs=new List<int>(); for(int x=0;x<C;x++) if(n[x]>0) cs.Add(x); cs.Sort((x,y)=>n[x].CompareTo(n[y])); var basis=new List<int>(); var span=new HashSet<int>(); int o=cs[0]; span.Add(0); basis.Add(o); foreach(int x in cs){ if(!span.Contains(x^o)){ var ad=new List<int>(); foreach(int y in span) ad.Add(y^x^o); foreach(int y in ad) span.Add(y); basis.Add(x); } }
+        var P=new Pat(); P.T=T; var co=new List<int>();var fx=new List<int>();var ld=new List<int>(); foreach(int x in basis){co.Add(x);fx.Add(1);ld.Add(1);} int free=0; foreach(int x in cs){ int r=n[x]-(basis.Contains(x)?1:0); for(int j=1;j<=r;j++){co.Add(x);fx.Add(0);ld.Add(j);free++;} } P.coset=co.ToArray();P.fix=fx.ToArray();P.lead=ld.ToArray(); { long q=orb; for(int i=1;i<=T;i++) q*=i; foreach(int v in n) for(int i=1;i<=v;i++) q/=i; for(int i=free;i<T-1;i++) q=checked(q*(1L<<s)); P.iw=q; } L.Add(P); return; } for(int v=0;v<=left;v++){ n[c]=v; occ(c+1,left-v); } n[c]=0; }; occ(0,T); return L; }
+}
+public class Prog { static CultureInfo CI=CultureInfo.InvariantCulture; static int[] PI(string s){return Array.ConvertAll(s.Split(','),int.Parse);}
+  // mkx s mh T threads pi h D(liste) fichierSortie
+  public static void Main(string[] A){ int s=int.Parse(A[0]),mh=int.Parse(A[1]),T=int.Parse(A[2]),th=int.Parse(A[3]); var pi=PI(A[4]);var h=PI(A[5]); int K=1<<s; var L=Ev.Pats(s,mh,T); foreach(string ds in A[6].Split(';')){ var t0=DateTime.Now; var D=new bool[K]; if(ds!="-") foreach(int d in PI(ds)) D[d]=true; var tb=new long[2][]; tb[0]=new long[64*1600];tb[1]=new long[64*1600]; int nx=0,tot=2*L.Count*K; var tt=new Thread[th]; for(int w=0;w<th;w++){ tt[w]=new Thread(()=>{ var E=new Ev(s,mh); E.Set(pi,h,1,1,0); var loc=new long[2][]; loc[0]=new long[64*1600];loc[1]=new long[64*1600]; while(true){ int j=Interlocked.Increment(ref nx)-1; if(j>=tot) break; int c=1-j/(L.Count*K); int q=j%(L.Count*K); E.SetD(D,c); E.tab=loc[c]; E.Run(L[L.Count-1-q/K],q%K); } lock(tb) for(int c=0;c<2;c++) for(int i=0;i<64*1600;i++) tb[c][i]=checked(tb[c][i]+loc[c][i]); }); tt[w].Start(); } foreach(var t in tt) t.Join();
+      double nrm=Math.Pow(2,T*(T-1)/2-1)/Math.Pow(2,mh*T+s*(T-1)); double bf=9,br=1,f1=0; for(int x=0;x<=1000;x++){ double r=1-x/5000.0,f=0; for(int c=0;c<2;c++) for(int q=0;q<64*1600;q++) if(tb[c][q]!=0) f+=tb[c][q]*Math.Pow(2,-(q/1600))*Math.Pow(1-r,q/40%40)*Math.Pow(r,q%40); f*=nrm; if(x==0)f1=f; if(f<bf){bf=f;br=r;} else if(x>30&&f>bf+1e-3) break; }
+      Console.WriteLine("D="+ds+" f(1)="+f1.ToString("F12",CI)+" min="+bf.ToString("F12",CI)+" r="+br.ToString("F4",CI)+"  "+(DateTime.Now-t0).TotalSeconds.ToString("F1",CI)+"s"); if(A.Length>7){ var o=new StreamWriter(A[7]); o.Write("{\"s\":"+s+",\"mh\":"+mh+",\"T\":"+T+",\"pi\":["+A[4]+"],\"h\":["+A[5]+"],\"D\":["+(ds=="-"?"":ds)+"],\"tab\":["); bool fi=true; for(int c=0;c<2;c++) for(int q=0;q<64*1600;q++) if(tb[c][q]!=0){ o.Write((fi?"":",")+"["+c+","+q/1600+","+q/40%40+","+q%40+","+tb[c][q]+"]"); fi=false; } o.Write("]}"); o.Close(); } } }
+}
